@@ -126,6 +126,32 @@
     }
     .field textarea { min-height: 92px; resize: vertical; line-height: 1.55; }
     .field input::placeholder, .field textarea::placeholder { color: #a3a3ab; }
+    .field .req { color: var(--danger); font-weight: 900; }
+    .field .example-badge {
+      display: none; margin-left: 6px; padding: 1px 8px; border-radius: 999px;
+      background: #fdf3d7; border: 1px solid var(--gold); color: var(--gold-dark);
+      font-size: 11.5px; font-weight: 850; vertical-align: 1px;
+    }
+    .field.is-example .example-badge { display: inline-block; }
+    .field.is-example input, .field.is-example textarea {
+      border-color: var(--gold); background: #fffaf0; border-style: dashed;
+    }
+    .field.missing input, .field.missing textarea { border-color: var(--danger); background: #fff7f6; }
+    .example-notice {
+      display: none; margin-bottom: 14px; padding: 12px 14px; border-radius: 13px;
+      background: #fdf3d7; border: 1.5px dashed var(--gold); color: #6b5200;
+      font-size: 14px; font-weight: 700;
+    }
+    .example-notice.show { display: block; }
+    #promptPreview mark { background: rgba(245,194,66,.28); color: var(--gold); border-radius: 4px; padding: 0 3px; }
+    .preview-warning {
+      display: none; margin-top: 12px; padding: 12px 14px; border-radius: 13px;
+      background: rgba(180,35,24,.18); border: 1.5px solid #f0a49c; color: #ffd9d4;
+      font-size: 14.5px; font-weight: 750;
+    }
+    .preview-warning.show { display: block; }
+    .ai-hint { margin: 12px 2px 0; color: #c9c9cf; font-size: 13.5px; }
+    .progress { font-weight: 800; color: var(--gold-dark); font-size: 13.5px; }
 
     .preview-card { background: var(--black); color: #fff; border-color: var(--black); }
     .preview-card .hint { color: #c9c9cf; }
@@ -255,6 +281,7 @@
           <button type="button" class="btn ghost" id="clearFormBtn">비우기</button>
         </div>
       </div>
+      <div class="example-notice" id="exampleNotice" role="status">⚠️ 지금 보이는 내용은 <b>예시</b>예요. 노란 점선 칸을 내 가게 내용으로 바꿔 주세요. 예시가 남아 있으면 복사 전에 한 번 더 여쭤봐요.</div>
       <form class="form-grid" id="practiceForm" autocomplete="off"></form>
     </section>
 
@@ -269,9 +296,10 @@
       </div>
       <div class="preview-meta">
         <span class="badge" id="currentTemplateBadge"></span>
-        <span id="charCount"></span>
+        <span><span id="fillProgress"></span> · <span id="charCount"></span></span>
       </div>
-      <div id="promptPreview" aria-live="polite"></div>
+      <div id="promptPreview"></div>
+      <div class="preview-warning" id="previewWarning" role="alert"></div>
       <div class="copy-row">
         <button type="button" class="btn gold copy-main" id="copyPromptBtn">📋 프롬프트 복사하기</button>
       </div>
@@ -281,6 +309,7 @@
         <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini 열기 <span aria-hidden="true">↗</span></a>
         <a href="https://copilot.microsoft.com" target="_blank" rel="noopener noreferrer">Copilot 열기 <span aria-hidden="true">↗</span></a>
       </div>
+      <p class="ai-hint">💡 AI 버튼을 누르면 프롬프트가 <b>먼저 복사</b>돼요. 열린 화면의 입력창을 길게 눌러 <b>붙여넣기</b> 하세요.</p>
     </section>
 
     <!-- 4. 결과 메모 -->
@@ -302,6 +331,7 @@
           <textarea id="memoBodyInput" placeholder="AI 결과물을 여기에 붙여넣으세요."></textarea>
         </div>
         <button type="button" class="btn dark" id="saveMemoBtn">💾 메모 저장하기</button>
+        <button type="button" class="btn ghost" id="downloadMemosBtn" hidden>⬇️ 저장한 메모 전체 내려받기 (.txt)</button>
       </div>
       <div class="memo-list" id="memoList" aria-live="polite"></div>
     </section>
@@ -427,7 +457,7 @@
         fields: [
           { key: "shopName", label: "가게 이름", type: "text", placeholder: "예: 바다향 칼국수", example: "바다향 칼국수" },
           { key: "review", label: "손님 리뷰 내용", type: "textarea", wide: true, placeholder: "예: 국물이 시원하고 아이도 잘 먹었어요. 주말엔 대기가 좀 있었어요.", example: "국물이 시원하고 아이도 잘 먹었어요. 다만 주말이라 대기가 20분 정도 있었어요." },
-          { key: "point", label: "답글에서 꼭 짚을 점", type: "text", placeholder: "예: 감사 인사 + 대기 안내 개선 약속", example: "감사 인사와 함께 대기 안내를 개선하겠다는 약속" },
+          { key: "point", optional: true, label: "답글에서 꼭 짚을 점", type: "text", placeholder: "예: 감사 인사 + 대기 안내 개선 약속", example: "감사 인사와 함께 대기 안내를 개선하겠다는 약속" },
           { key: "tone", label: "말투", type: "select", options: ["따뜻하고 정중하게", "친근하고 가볍게", "짧고 담백하게"], example: "따뜻하고 정중하게" }
         ],
         build: v => [
@@ -435,7 +465,7 @@
           "",
           `- 가게 이름: ${v.shopName || "(가게 이름 입력)"}`,
           `- 손님 리뷰: ${v.review || "(리뷰 내용 입력)"}`,
-          `- 답글에서 꼭 짚을 점: ${v.point || "(짚을 점 입력)"}`,
+          ...(v.point ? [`- 답글에서 꼭 짚을 점: ${v.point}`] : []),
           "",
           "조건:",
           `- 말투는 ${v.tone || "따뜻하고 정중하게"}`,
@@ -454,17 +484,17 @@
         fields: [
           { key: "subject", label: "이미지 주인공 / 장면", type: "textarea", wide: true, placeholder: "예: 김이 모락모락 나는 해산물 칼국수 한 그릇, 창가 테이블 위", example: "김이 모락모락 나는 해산물 칼국수 한 그릇이 창가 나무 테이블 위에 놓인 장면" },
           { key: "style", label: "스타일", type: "select", options: ["실사 사진처럼", "따뜻한 일러스트", "수채화 느낌", "미니멀한 광고 사진"], example: "실사 사진처럼" },
-          { key: "mood", label: "분위기", type: "text", placeholder: "예: 따뜻하고 먹음직스러운, 아침 햇살", example: "따뜻하고 먹음직스러운 아침 햇살 분위기" },
+          { key: "mood", optional: true, label: "분위기", type: "text", placeholder: "예: 따뜻하고 먹음직스러운, 아침 햇살", example: "따뜻하고 먹음직스러운 아침 햇살 분위기" },
           { key: "composition", label: "구도", type: "select", options: ["클로즈업", "위에서 내려다보는 구도", "사람 손이 함께 나오는 구도", "넓게 보여주는 구도"], example: "클로즈업" },
           { key: "ratio", label: "이미지 비율", type: "select", options: ["1:1 (정사각형)", "4:5 (인스타 피드)", "9:16 (릴스·스토리)", "16:9 (블로그·유튜브)"], example: "4:5 (인스타 피드)" },
-          { key: "avoid", label: "피하고 싶은 것", type: "text", placeholder: "예: 글자, 로고, 어두운 배경", example: "글자, 로고, 어두운 배경" }
+          { key: "avoid", optional: true, label: "피하고 싶은 것", type: "text", placeholder: "예: 글자, 로고, 어두운 배경", example: "글자, 로고, 어두운 배경" }
         ],
         build: v => [
           "너는 AI 이미지 생성 프롬프트 전문가야. 아래 조건으로 이미지 생성 프롬프트를 만들어 줘.",
           "",
           `- 주인공/장면: ${v.subject || "(장면 입력)"}`,
           `- 스타일: ${v.style || "실사 사진처럼"}`,
-          `- 분위기: ${v.mood || "(분위기 입력)"}`,
+          ...(v.mood ? [`- 분위기: ${v.mood}`] : []),
           `- 구도: ${v.composition || "클로즈업"}`,
           `- 비율: ${v.ratio || "1:1 (정사각형)"}`,
           `- 피하고 싶은 것: ${v.avoid || "글자, 로고"}`,
@@ -485,8 +515,8 @@
         fields: [
           { key: "photo", label: "사진 내용", type: "textarea", wide: true, placeholder: "예: 오늘 아침 손질한 싱싱한 해산물과 완성된 칼국수", example: "오늘 아침 손질한 싱싱한 해산물과 완성된 칼국수 사진" },
           { key: "shopName", label: "가게 / 브랜드 이름", type: "text", placeholder: "예: 바다향 칼국수", example: "바다향 칼국수" },
-          { key: "target", label: "보여주고 싶은 사람", type: "text", placeholder: "예: 강릉 여행 중인 분들", example: "강릉 여행 중인 분들" },
-          { key: "cta", label: "유도할 행동", type: "text", placeholder: "예: 댓글로 좋아하는 해산물 알려주기", example: "댓글로 가장 좋아하는 해산물을 알려주기" },
+          { key: "target", optional: true, label: "보여주고 싶은 사람", type: "text", placeholder: "예: 강릉 여행 중인 분들", example: "강릉 여행 중인 분들" },
+          { key: "cta", optional: true, label: "유도할 행동", type: "text", placeholder: "예: 댓글로 좋아하는 해산물 알려주기", example: "댓글로 가장 좋아하는 해산물을 알려주기" },
           { key: "tone", label: "말투", type: "select", options: ["친근한 반말 섞인 해요체", "정중한 해요체", "감성적인 짧은 문장"], example: "정중한 해요체" }
         ],
         build: v => [
@@ -494,8 +524,8 @@
           "",
           `- 사진 내용: ${v.photo || "(사진 내용 입력)"}`,
           `- 가게/브랜드: ${v.shopName || "(가게 이름 입력)"}`,
-          `- 보여주고 싶은 사람: ${v.target || "(대상 입력)"}`,
-          `- 유도할 행동: ${v.cta || "(행동 유도 입력)"}`,
+          ...(v.target ? [`- 보여주고 싶은 사람: ${v.target}`] : []),
+          ...(v.cta ? [`- 유도할 행동: ${v.cta}`] : []),
           "",
           "조건:",
           `- 말투는 ${v.tone || "정중한 해요체"}`,
@@ -568,7 +598,12 @@
     /* ---------- 상태 ---------- */
     const DRAFT_KEY = "bringkey-practice-drafts-v1";
     const MEMO_KEY = "bringkey-practice-memos-v1";
-    let currentId = TEMPLATES[0].id;
+    let currentId = (() => {
+      try {
+        const saved = localStorage.getItem("bringkey-practice-template-v1");
+        return TEMPLATES.some(t => t.id === saved) ? saved : TEMPLATES[0].id;
+      } catch (e) { return TEMPLATES[0].id; }
+    })();
     let drafts = loadJson(DRAFT_KEY, {});
 
     const templateGrid = document.getElementById("templateGrid");
@@ -590,7 +625,17 @@
       }
     }
     function saveJson(key, value) {
-      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 저장 공간 부족 등은 조용히 무시 */ }
+      try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+      catch (e) { return false; }
+    }
+    let draftSaveWarned = false;
+    function saveDrafts() {
+      const ok = saveJson(DRAFT_KEY, drafts);
+      if (!ok && !draftSaveWarned) {
+        draftSaveWarned = true;
+        showToast("이 브라우저에 자동 저장이 안 돼요. 화면을 닫으면 입력이 사라질 수 있어요.", 4200);
+      }
+      return ok;
     }
     function currentTemplate() {
       return TEMPLATES.find(t => t.id === currentId) || TEMPLATES[0];
@@ -603,11 +648,11 @@
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[c]));
     }
-    function showToast(message) {
+    function showToast(message, duration) {
       toastEl.textContent = message;
       toastEl.classList.add("show");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2400);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), duration || 2400);
     }
 
     /* ---------- 템플릿 선택 ---------- */
@@ -622,6 +667,7 @@
       templateGrid.querySelectorAll(".template-btn").forEach(btn => {
         btn.addEventListener("click", () => {
           currentId = btn.dataset.template;
+          try { localStorage.setItem("bringkey-practice-template-v1", currentId); } catch (e) {}
           renderTemplates();
           renderForm();
           updatePreview();
@@ -641,7 +687,7 @@
         if (f.type === "textarea") {
           control = `<textarea id="${id}" data-key="${f.key}" placeholder="${escapeHtml(f.placeholder || "")}">${escapeHtml(value)}</textarea>`;
         } else if (f.type === "select") {
-          const selected = value || f.example || f.options[0];
+          const selected = value || f.options[0];
           control = `<select id="${id}" data-key="${f.key}">` +
             f.options.map(o => `<option value="${escapeHtml(o)}"${o === selected ? " selected" : ""}>${escapeHtml(o)}</option>`).join("") +
             `</select>`;
@@ -651,8 +697,11 @@
         } else {
           control = `<input id="${id}" data-key="${f.key}" type="text" value="${escapeHtml(value)}" placeholder="${escapeHtml(f.placeholder || "")}">`;
         }
-        return `<div class="field${f.wide ? " wide" : ""}">
-          <label for="${id}">${escapeHtml(f.label)}</label>
+        const isExample = f.type !== "select" && value && f.example && value.trim() === f.example;
+        const reqMark = f.type === "select" ? "" :
+          (f.optional ? ' <span class="optional">(선택)</span>' : ' <span class="req" aria-label="필수">*</span>');
+        return `<div class="field${f.wide ? " wide" : ""}${isExample ? " is-example" : ""}" data-field="${f.key}">
+          <label for="${id}">${escapeHtml(f.label)}${reqMark}<span class="example-badge">예시 — 내 내용으로 바꿔 주세요</span></label>
           ${control}
         </div>`;
       }).join("");
@@ -660,12 +709,26 @@
       formEl.querySelectorAll("[data-key]").forEach(el => {
         el.addEventListener("input", () => {
           drafts[currentId] = Object.assign({}, currentValues(), { [el.dataset.key]: el.value });
-          saveJson(DRAFT_KEY, drafts);
+          saveDrafts();
+          const wrap = el.closest(".field");
+          const fieldDef = currentTemplate().fields.find(f => f.key === el.dataset.key);
+          if (wrap && fieldDef) {
+            wrap.classList.toggle("is-example",
+              fieldDef.type !== "select" && !!el.value.trim() && el.value.trim() === fieldDef.example);
+            if (el.value.trim()) wrap.classList.remove("missing");
+          }
           updatePreview();
         });
         el.addEventListener("change", () => {
           drafts[currentId] = Object.assign({}, currentValues(), { [el.dataset.key]: el.value });
-          saveJson(DRAFT_KEY, drafts);
+          saveDrafts();
+          const wrap = el.closest(".field");
+          const fieldDef = currentTemplate().fields.find(f => f.key === el.dataset.key);
+          if (wrap && fieldDef) {
+            wrap.classList.toggle("is-example",
+              fieldDef.type !== "select" && !!el.value.trim() && el.value.trim() === fieldDef.example);
+            if (el.value.trim()) wrap.classList.remove("missing");
+          }
           updatePreview();
         });
       });
@@ -681,11 +744,65 @@
       });
       return t.build(values);
     }
+    function fieldValue(f) {
+      const raw = currentValues()[f.key];
+      return typeof raw === "string" ? raw.trim() : "";
+    }
+    function requiredFields() {
+      return currentTemplate().fields.filter(f => f.type !== "select" && !f.optional);
+    }
+    function missingFields() {
+      return requiredFields().filter(f => !fieldValue(f));
+    }
+    function exampleFields() {
+      return currentTemplate().fields.filter(f =>
+        f.type !== "select" && f.example && fieldValue(f) === f.example);
+    }
+    function focusField(key) {
+      const el = document.getElementById("field-" + key);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => el.focus({ preventScroll: true }), 350);
+    }
     function updatePreview() {
       const prompt = buildPrompt();
-      previewEl.textContent = prompt;
+      previewEl.innerHTML = escapeHtml(prompt).replace(/\([^)]*입력\)/g, m => "<mark>" + m + "</mark>");
       badgeEl.textContent = currentTemplate().name;
       charCountEl.textContent = prompt.length.toLocaleString("ko-KR") + "자";
+      const req = requiredFields(), missing = missingFields();
+      document.getElementById("fillProgress").textContent =
+        "필수 빈칸 " + (req.length - missing.length) + "/" + req.length + " 채움";
+      const warn = document.getElementById("previewWarning");
+      if (missing.length) {
+        warn.textContent = "아직 비어 있는 칸이 있어요: " +
+          missing.map(f => f.label).join(", ") + " — 채우기 전에는 복사되지 않아요.";
+        warn.classList.add("show");
+      } else {
+        warn.classList.remove("show");
+      }
+      document.getElementById("exampleNotice").classList.toggle("show", exampleFields().length > 0);
+    }
+    /* 복사 가능 여부 검사. 막히면 이유를 안내하고 해당 칸으로 이동 */
+    function validateForCopy() {
+      const missing = missingFields();
+      if (missing.length) {
+        missing.forEach(f => {
+          const wrap = formEl.querySelector('[data-field="' + f.key + '"]');
+          if (wrap) wrap.classList.add("missing");
+        });
+        showToast("'" + missing[0].label + "' 칸을 먼저 채워 주세요.", 3600);
+        focusField(missing[0].key);
+        return false;
+      }
+      const ex = exampleFields();
+      if (ex.length) {
+        const names = ex.map(f => f.label).join(", ");
+        const ok = window.confirm(
+          "아직 예시 내용이 남아 있어요:\n" + names +
+          "\n\n예시(바다향 칼국수 등) 그대로 AI에 들어가요. 그래도 복사할까요?\n[취소]를 누르면 바꿀 칸으로 이동해요.");
+        if (!ok) { focusField(ex[0].key); return false; }
+      }
+      return true;
     }
 
     /* ---------- 예시 채우기 / 비우기 ---------- */
@@ -694,14 +811,16 @@
       const values = {};
       t.fields.forEach(f => { values[f.key] = f.example || ""; });
       drafts[currentId] = values;
-      saveJson(DRAFT_KEY, drafts);
+      saveDrafts();
       renderForm();
       updatePreview();
-      showToast("예시를 채웠어요. 내 가게 내용으로 바꿔 보세요.");
+      showToast("예시를 채웠어요. 노란 점선 칸을 내 가게 내용으로 바꿔 주세요.", 3600);
     });
     document.getElementById("clearFormBtn").addEventListener("click", () => {
+      const hasContent = currentTemplate().fields.some(f => f.type !== "select" && fieldValue(f));
+      if (hasContent && !window.confirm("입력한 내용을 모두 비울까요?")) return;
       drafts[currentId] = {};
-      saveJson(DRAFT_KEY, drafts);
+      saveDrafts();
       renderForm();
       updatePreview();
       showToast("입력 내용을 비웠어요.");
@@ -720,19 +839,42 @@
           ta.style.opacity = "0";
           document.body.appendChild(ta);
           ta.select();
-          document.execCommand("copy");
+          ta.setSelectionRange(0, ta.value.length);
+          const ok = document.execCommand("copy");
           document.body.removeChild(ta);
+          if (!ok) throw new Error("copy failed");
         }
         showToast(successMessage);
         return true;
       } catch (e) {
-        showToast("복사에 실패했어요. 프롬프트를 길게 눌러 직접 복사해 주세요.");
+        showToast("자동 복사가 안 됐어요. 아래 프롬프트를 길게 눌러 복사해 주세요.", 4200);
+        try {
+          const range = document.createRange();
+          range.selectNodeContents(previewEl);
+          const sel = window.getSelection();
+          sel.removeAllRanges(); sel.addRange(range);
+          previewEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        } catch (err) {}
         return false;
       }
     }
-    const copyHandler = () => copyText(buildPrompt(), "프롬프트를 복사했어요. AI에 붙여넣으세요!");
+    const copyHandler = () => {
+      if (!validateForCopy()) return;
+      copyText(buildPrompt(), "프롬프트를 복사했어요. AI 입력창에 붙여넣으세요!");
+    };
     document.getElementById("copyPromptBtn").addEventListener("click", copyHandler);
     document.getElementById("copyPromptBtnMobile").addEventListener("click", copyHandler);
+
+    /* AI 링크: 먼저 복사하고 열기. 빈칸/예시 검사에 걸리면 열지 않음 */
+    document.querySelectorAll(".ai-links a, .mobile-bar a.btn").forEach(a => {
+      a.addEventListener("click", ev => {
+        if (!validateForCopy()) { ev.preventDefault(); return; }
+        copyText(buildPrompt(), "프롬프트를 복사했어요. 열린 AI 입력창에 붙여넣으세요!");
+      });
+    });
+
+    /* 입력 중 엔터로 페이지가 새로고침되는 것 방지 */
+    formEl.addEventListener("submit", ev => ev.preventDefault());
 
     /* ---------- 결과 메모 (localStorage) ---------- */
     function loadMemos() {
@@ -748,6 +890,7 @@
     }
     function renderMemos() {
       const memos = loadMemos();
+      document.getElementById("downloadMemosBtn").hidden = !memos.length;
       if (!memos.length) {
         memoListEl.innerHTML = `<div class="empty">아직 저장된 메모가 없어요.<br>AI 결과를 붙여넣고 저장해 보세요.</div>`;
         return;
@@ -775,7 +918,9 @@
             copyText(memo.body, "메모 내용을 복사했어요.");
           } else if (btn.dataset.action === "delete") {
             if (!window.confirm("이 메모를 삭제할까요?")) return;
-            saveJson(MEMO_KEY, memosNow.filter(m => String(m.id) !== btn.dataset.id));
+            if (!saveJson(MEMO_KEY, memosNow.filter(m => String(m.id) !== btn.dataset.id))) {
+              showToast("삭제 내용을 저장하지 못했어요.", 3600); return;
+            }
             renderMemos();
             showToast("메모를 삭제했어요.");
           }
@@ -795,17 +940,37 @@
       const title = titleInput.value.trim() || `${currentTemplate().name} 결과`;
       const memos = loadMemos();
       memos.unshift({
-        id: Date.now(),
+        id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
         title,
         body,
         template: currentTemplate().name,
         createdAt: new Date().toISOString()
       });
-      saveJson(MEMO_KEY, memos);
+      if (!saveJson(MEMO_KEY, memos)) {
+        showToast("저장 공간이 부족해 메모를 저장하지 못했어요. 내용을 복사해 다른 곳에 보관해 주세요.", 4600);
+        return;
+      }
       titleInput.value = "";
       bodyInput.value = "";
       renderMemos();
       showToast("메모를 저장했어요.");
+    });
+
+    document.getElementById("downloadMemosBtn").addEventListener("click", () => {
+      const memos = loadMemos();
+      if (!memos.length) return;
+      const text = memos.map(m =>
+        "■ " + m.title + " (" + formatDate(m.createdAt) + ")\n" + m.body).join("\n\n----------\n\n");
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "브링키-실습-메모.txt";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("메모 파일을 내려받았어요.");
     });
 
     /* ---------- 시작 ---------- */
